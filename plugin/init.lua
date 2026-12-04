@@ -245,7 +245,7 @@ end
 ---   - hint_keys        string  Label alphabet for `v` (viewport hints); "v" is
 ---                              reserved for plain copy mode
 ---                              (default: "fjdkslaghrueiwotnbc")
----   - hint_pattern     string  Lua pattern selecting `v`'s targets (default: "%S+")
+---   - hint_pattern     string  Lua pattern selecting `v`'s targets (default: words, paths and URLs of 3+ characters; a custom pattern matches any length)
 function M.apply_to_config(config, opts)
 	opts = opts or {}
 
@@ -324,6 +324,17 @@ function M.apply_to_config(config, opts)
 	ctx.jump = load("jump.lua")(ctx)
 	ctx.hint = load("hint_mode.lua")(ctx)
 
+	--- QuickSelect is an overlay this plugin cannot detect, and the global
+	--- Escape binding below would swallow the Escape that cancels it. A caller
+	--- that launches one flags it here so Escape is forwarded to the overlay.
+	local picker_state = { active = false }
+	M.mark_picker_open = function()
+		picker_state.active = true
+	end
+	M.mark_picker_closed = function()
+		picker_state.active = false
+	end
+
 	config.key_tables[MOTION]  = load("modes/motion.lua")(ctx)
 	config.key_tables[REPLACE] = load("modes/replace.lua")(ctx)
 	config.key_tables[DELETE]  = load("modes/delete.lua")(ctx)
@@ -342,6 +353,10 @@ function M.apply_to_config(config, opts)
 	table.insert(config.keys, {
 		key = "Escape", mods = "NONE",
 		action = wezterm.action_callback(function(window, pane)
+			if picker_state.active then
+				picker_state.active = false
+				window:perform_action(wezterm.action.SendKey({ key = "Escape" }), pane)
+			end
 			if should_run(pane) then
 				window:perform_action(enter_normal, pane)
 			else
@@ -383,6 +398,9 @@ function M.apply_to_config(config, opts)
 end
 
 M.enter_normal = enter_normal
+--- Set by setup; call when a QuickSelect picker is launched / finished.
+M.mark_picker_open = nil
+M.mark_picker_closed = nil
 M.enter_insert = enter_insert
 M.SWALLOWED_KEYS = SWALLOWED_KEYS
 M.SWALLOWED_SHIFT = SWALLOWED_SHIFT

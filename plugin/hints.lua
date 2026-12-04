@@ -7,14 +7,21 @@ local UTF8 = "[%z\1-\127\194-\244][\128-\191]*"
 
 local M = {}
 
+--- Words, paths, URLs and identifiers, but not bare punctuation. Used by hint
+--- mode when no hint_pattern is configured.
+M.WORD_PATTERN = "[%w_\128-\255][%w_\128-\255%-%./:~@]*"
+M.WORD_MIN_LENGTH = 3
+
 --- Every token in the viewport's rows, top to bottom, left to right.
 --- Columns and lengths count characters, not bytes; double-width characters
 --- are not special-cased.
 --- @param viewport_lines string[]  One entry per screen row, top row first
 --- @param pattern        string?   Lua pattern for a token; default "%S+"
+--- @param min_length     number?   Tokens shorter than this many characters are skipped; default 1
 --- @return table[]  { row = 0-indexed, col = 0-indexed, length, text }
-function M.collect_viewport_tokens(viewport_lines, pattern)
+function M.collect_viewport_tokens(viewport_lines, pattern, min_length)
 	pattern = pattern or "%S+"
+	min_length = min_length or 1
 	local tokens = {}
 	for row_index, line in ipairs(viewport_lines) do
 		local search_from = 1
@@ -24,12 +31,15 @@ function M.collect_viewport_tokens(viewport_lines, pattern)
 				break
 			end
 			local text = line:sub(start_byte, end_byte)
-			tokens[#tokens + 1] = {
-				row = row_index - 1,
-				col = character_count(line:sub(1, start_byte - 1)),
-				length = character_count(text),
-				text = text,
-			}
+			local length = character_count(text)
+			if length >= min_length then
+				tokens[#tokens + 1] = {
+					row = row_index - 1,
+					col = character_count(line:sub(1, start_byte - 1)),
+					length = length,
+					text = text,
+				}
+			end
 			search_from = end_byte + 1
 		end
 	end
@@ -172,15 +182,22 @@ local function move_to(row, column)
 	return string.format("%s[%d;%dH", ESC, row + 1, column + 1)
 end
 
---- Reverse-video label characters, cursor position preserved. Alternate
---- labels (style 1) are bright text on a dark grey so neighbouring labels read as separate.
---- @param cells table[]  From label_cells
+local LABEL_SGR = "[1;38;2;30;30;46;48;2;249;226;175m"
+local DIM_SGR = "[0;38;2;88;91;112m"
+
+--- Bold black-on-yellow label characters, cursor position preserved. When
+--- `plain_rows` is given every row is first redrawn dim grey so the labels are
+--- the only bright thing on screen.
+--- @param cells      table[]    From label_cells
+--- @param plain_rows string[]?  Escape-free viewport rows, 0-indexed row = index - 1
 --- @return string
-function M.paint_sequence(cells)
+function M.paint_sequence(cells, plain_rows)
 	local parts = { ESC .. "7" }
+	for index, text in ipairs(plain_rows or {}) do
+		parts[#parts + 1] = move_to(index - 1, 0) .. ESC .. DIM_SGR .. text .. ESC .. "[0m" .. ESC .. "[K"
+	end
 	for _, cell in ipairs(cells) do
-		local sgr = cell.style == 1 and "[1;38;5;255;48;5;238m" or "[7m"
-		parts[#parts + 1] = move_to(cell.row, cell.column) .. ESC .. sgr .. cell.label_character .. ESC .. "[0m"
+		parts[#parts + 1] = move_to(cell.row, cell.column) .. ESC .. LABEL_SGR .. cell.label_character .. ESC .. "[0m"
 	end
 	parts[#parts + 1] = ESC .. "8"
 	return table.concat(parts)
@@ -190,11 +207,17 @@ end
 --- colours and attributes come back exactly.
 --- @param cells        table[]   Painted cells
 --- @param escaped_rows string[]  Original rows from pane:get_lines_as_escapes, 0-indexed row = index - 1
+--- @param all_rows     boolean?  Rewrite every row, not just the touched ones (after a dimmed paint)
 --- @return string
-function M.restore_sequence(cells, escaped_rows)
+function M.restore_sequence(cells, escaped_rows, all_rows)
 	local touched, seen = {}, {}
+	if all_rows then
+		for index = 1, #escaped_rows do
+			touched[#touched + 1] = index - 1
+		end
+	end
 	for _, cell in ipairs(cells) do
-		if not seen[cell.row] then
+		if not seen[cell.row] and not all_rows then
 			seen[cell.row] = true
 			touched[#touched + 1] = cell.row
 		end

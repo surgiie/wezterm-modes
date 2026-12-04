@@ -47,7 +47,7 @@ return function(ctx)
 	local function paint(pane)
 		state.painted = hints.label_cells(state.tokens, state.label_by_token, state.prefix, state.columns)
 		pcall(function()
-			pane:inject_output(hints.paint_sequence(state.painted))
+			pane:inject_output(hints.paint_sequence(state.painted, state.plain_rows))
 		end)
 	end
 
@@ -59,7 +59,7 @@ return function(ctx)
 		end
 		local target_pane = state.pane or pane
 		local restored, failure = pcall(function()
-			target_pane:inject_output(hints.restore_sequence(cells, state.escaped_rows))
+			target_pane:inject_output(hints.restore_sequence(cells, state.escaped_rows, true))
 		end)
 		if not restored then
 			wezterm.log_warn("wezterm-modes: restoring hint rows failed: " .. tostring(failure))
@@ -85,6 +85,7 @@ return function(ctx)
 		state.tokens = nil
 		state.label_by_token = nil
 		state.escaped_rows = nil
+		state.plain_rows = nil
 		state.prefix = ""
 		state.select_mode = false
 		state.missed_ticks = 0
@@ -287,7 +288,8 @@ return function(ctx)
 			state.last_target = nil
 		end
 		local escaped_rows = hints.split_viewport_rows(pane:get_lines_as_escapes())
-		local tokens = hints.collect_viewport_tokens(hints.strip_escapes(escaped_rows), pattern)
+		local plain_rows = hints.strip_escapes(escaped_rows)
+		local tokens = hints.collect_viewport_tokens(plain_rows, pattern or hints.WORD_PATTERN, pattern and 1 or hints.WORD_MIN_LENGTH)
 		local dimensions = pane:get_dimensions()
 		local cursor = pane:get_cursor_position()
 		local cursor_row = cursor.y - (dimensions.physical_top or 0)
@@ -314,6 +316,7 @@ return function(ctx)
 		state.cursor_row = cursor_row
 		state.columns = dimensions.cols
 		state.escaped_rows = escaped_rows
+		state.plain_rows = plain_rows
 		state.select_mode = select_mode == true
 		state.pane = pane
 		state.window = window

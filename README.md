@@ -312,8 +312,9 @@ vim_modes.apply_to_config(config, {
     -- "plain copy mode" and removed from it (default: "fjdkslaghrueiwotnbc")
     hint_keys = "fjdkslaghrueiwotnbc",
 
-    -- Lua pattern selecting v's targets (default: "%S+")
-    hint_pattern = "%S+",
+    -- Lua pattern selecting v's targets (default: words, paths and URLs of 3+
+    -- characters, so bare punctuation gets no label)
+    hint_pattern = "%S+", -- e.g. every whitespace-separated token
 })
 ```
 

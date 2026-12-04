@@ -1054,9 +1054,27 @@ test("hints: label_cells drops cells past the last column", function()
 	assert_equal(#hints.label_cells(tokens, { [1] = "xyz" }, "", 2), 2)
 end)
 
-test("hints: paint_sequence draws reverse-video labels and keeps the cursor", function()
+test("hints: paint_sequence draws bold yellow labels and keeps the cursor", function()
 	local sequence = hints.paint_sequence({ { row = 1, column = 4, label_character = "x" } })
-	assert_equal(sequence, "\27" .. "7\27[2;5H\27[7mx\27[0m\27" .. "8")
+	assert_equal(sequence, "\27" .. "7\27[2;5H\27[1;38;2;30;30;46;48;2;249;226;175mx\27[0m\27" .. "8")
+end)
+
+test("hints: paint_sequence dims every row first when given plain rows", function()
+	local sequence = hints.paint_sequence({ { row = 0, column = 0, label_character = "x" } }, { "abc", "def" })
+	assert(sequence:find("\27[1;1H\27[0;38;2;88;91;112mabc", 1, true), "first row dimmed")
+	assert(sequence:find("\27[2;1H\27[0;38;2;88;91;112mdef", 1, true), "second row dimmed")
+	assert(sequence:find("abc", 1, true) < sequence:find("mx", 1, true), "labels drawn after the dimming")
+end)
+
+test("hints: restore_sequence with all_rows rewrites untouched rows too", function()
+	local sequence = hints.restore_sequence({ { row = 0, column = 0, label_character = "a" } }, { "one", "two" }, true)
+	assert(sequence:find("one", 1, true) and sequence:find("two", 1, true))
+end)
+
+test("hints: collect_viewport_tokens skips tokens shorter than min_length", function()
+	local tokens = hints.collect_viewport_tokens({ "a to the end" }, hints.WORD_PATTERN, 3)
+	assert_equal(#tokens, 2)
+	assert_equal(tokens[1].text, "the")
 end)
 
 test("hints: restore_sequence rewrites each touched row once from its escaped original", function()
@@ -1114,8 +1132,8 @@ local function hint_pane(overrides)
 		injected = {},
 		inject_output = function(self, sequence) self.injected[#self.injected + 1] = sequence end,
 		is_alt_screen_active = function() return false end,
-		get_lines_as_text = function() return "ls -la\nfoo\n" end,
-		get_lines_as_escapes = function() return "\27[32mls\27[0m -la\nfoo\n" end,
+		get_lines_as_text = function() return "lsof barz\nfoo\n" end,
+		get_lines_as_escapes = function() return "\27[32mlsof\27[0m barz\nfoo\n" end,
 		get_cursor_position = function() return { x = 0, y = 1 } end,
 		get_dimensions = function() return { cols = 80 } end,
 	}
@@ -1140,14 +1158,14 @@ test("hint mode: opening activates the hint table and paints labels over the vie
 	assert_equal(window.performed[1].name, "ActivateKeyTable")
 	assert_equal(window.performed[1].argument.name, "hint_mode")
 	assert_equal(#pane.injected, 1)
-	assert(pane.injected[1]:find("\27[7m", 1, true), "labels are reverse video")
+	assert(pane.injected[1]:find("\27[1;38;2;30;30;46;48;2;249;226;175m", 1, true), "labels are bold on yellow")
 end)
 
 test("hint mode: the nearest token to the cursor gets the first label", function()
 	local hint_mode = load_hint_mode()
 	local window, pane = hint_window(), hint_pane()
 	hint_mode.open(window, pane)
-	assert(pane.injected[1]:find("\27[2;1H\27[7mf", 1, true), "foo on the cursor row is labelled f")
+	assert(pane.injected[1]:find("\27[2;1H\27[1;38;2;30;30;46;48;2;249;226;175mf", 1, true), "foo on the cursor row is labelled f")
 end)
 
 test("hint mode: alt-screen panes get hints painted like any other pane", function()
@@ -1188,7 +1206,7 @@ test("hint mode: a label restores the rows, opens copy mode, then walks to the t
 	for index = 2, #walk do
 		steps[#steps + 1] = walk[index].argument
 	end
-	assert_equal(table.concat(steps, ","), "MoveUp,MoveToStartOfLine,MoveRight,MoveRight,MoveRight")
+	assert_equal(table.concat(steps, ","), "MoveUp,MoveToStartOfLine,MoveRight,MoveRight,MoveRight,MoveRight,MoveRight")
 end)
 
 test("hint mode: Escape restores the rows and returns to normal", function()
@@ -1277,7 +1295,7 @@ test("hint mode: the cursor row is made screen-relative with physical_top", func
 	})
 	hint_mode.open(window, pane)
 	assert_equal(context.hint_state.cursor_row, 1)
-	assert(pane.injected[1]:find("\27[2;1H\27[7mf", 1, true), "foo on the cursor row is labelled f")
+	assert(pane.injected[1]:find("\27[2;1H\27[1;38;2;30;30;46;48;2;249;226;175mf", 1, true), "foo on the cursor row is labelled f")
 end)
 
 test("hint mode: v is bound once, even when the alphabet contains it", function()
