@@ -10,7 +10,7 @@ A WezTerm plugin that gives your terminal a vim-like editing experience.
 | NORMAL  | Green            | `Escape` | Vim-like editing; all keybindings active |
 | VISUAL  | Amber            | `v` from normal | WezTerm's built-in copy mode; press `v` again inside to begin selection |
 | KEYMAP  | Purple           | `:` from normal | Listens for one configured keymap key, then runs it and returns to insert |
-| JUMP    | Red              | `J` from normal | Label-jump pick; labels are painted over the line's tokens until you type one |
+| JUMP    | Red              | `/` from normal | Label-jump pick; labels are painted over the line's tokens until you type one |
 
 ## Normal mode bindings
 
@@ -28,7 +28,7 @@ A WezTerm plugin that gives your terminal a vim-like editing experience.
 | `^`              | First non-whitespace character (requires shell integration) |
 | `G`              | End of input          |
 | `gg`             | Start of input        |
-| `J`              | Label-jump: type a token's label on the current input line, cursor moves there (requires shell integration) |
+| `/`              | Label-jump: type a token's label on the current input line, cursor moves there (requires shell integration) |
 | `CTRL+u`         | Scroll up half page   |
 | `CTRL+d`         | Scroll down half page |
 | `CTRL+f`         | Scroll down full page |
@@ -39,7 +39,7 @@ Numeric prefixes (`1`-`9`, then any further digits) only apply to word motions a
 
 #### Jumping
 
-Switch to "jump" mode from normal mode via `J` key. This mode is useful for quickly moving the cursor to a specific token on the current line. This mode paints a label over the first characters of each token on the current line. Typing a label moves the cursor to the start of that token, e.g. typing `d` over the label painted on `example-app` jumps to it.
+Switch to "jump" mode from normal mode via `/` key. This mode is useful for quickly moving the cursor to a specific token on the current line. This mode paints a label over the first characters of each token on the current line. Typing a label moves the cursor to the start of that token, e.g. typing `d` over the label painted on `example-app` jumps to it.
 
 
 #### Viewport hints
@@ -207,7 +207,7 @@ format = '[ JUMP ](bg:#1c1c1c fg:#ff5555 bold)'
 
 Use `;` rather than `&&` after `read`: the state file has no trailing newline, so `read` exits non-zero even though it sets `mode`. Outside WezTerm (or with no state file) every module is hidden.
 
-The `J` pick draws its labels over the text in the terminal, not in the prompt or the status bar. The prompt keeps its previous mode label during a pick and refreshes when it ends.
+The `/` pick draws its labels over the text in the terminal, not in the prompt or the status bar. The prompt keeps its previous mode label during a pick and refreshes when it ends.
 
 #### 3. Plugin option
 
@@ -299,11 +299,11 @@ vim_modes.apply_to_config(config, {
         { key = "n",  description = "Open neovim", action = "nvim ." },
     },
 
-    -- label alphabet for J (word-jump), most-reachable keys first
+    -- label alphabet for / (word-jump), most-reachable keys first
     -- (default: "fjdkslaghrueiwotnvbc")
     jump_keys = "fjdkslaghrueiwotnvbc",
 
-    -- Lua pattern selecting J's targets (default: "%S+" — every
+    -- Lua pattern selecting /'s targets (default: "%S+" — every
     -- whitespace-separated token, so "pod-edge-0" or "-it" are each one
     -- target rather than split at their dashes)
     jump_pattern = "%S+",
@@ -320,7 +320,7 @@ vim_modes.apply_to_config(config, {
 
 ## Shell integration
 
-Required for `yy`, `yd`, `^`, and `J`. These operations use WezTerm's semantic zones to locate the current input line, which requires shell integration to be sourced. See the [WezTerm shell integration docs](https://wezterm.org/shell-integration.html) for setup instructions.
+Required for `yy`, `yd`, `^`, and `/`. These operations use WezTerm's semantic zones to locate the current input line, which requires shell integration to be sourced. See the [WezTerm shell integration docs](https://wezterm.org/shell-integration.html) for setup instructions.
 
 ### Zsh Setup
 

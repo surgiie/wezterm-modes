@@ -154,14 +154,15 @@ end
 
 -- ── In-line label painting ────────────────────────────────────────────────────
 -- pane:inject_output feeds bytes to the terminal model as if the program had
--- printed them, so nothing reaches the shell. Labels overwrite the first
--- characters of their word in reverse video; the covered characters are kept
--- so they can be written back.
+-- printed them, so nothing reaches the shell. The input line is redrawn dim
+-- grey and labels overwrite the first characters of their word in bold
+-- dark-on-yellow; the original rows are kept so they can be written back.
 
 local ESC = "\27"
 local SAVE_CURSOR = ESC .. "7"
 local RESTORE_CURSOR = ESC .. "8"
-local REVERSE_VIDEO = ESC .. "[7m"
+local LABEL_SGR = ESC .. "[1;38;2;30;30;46;48;2;249;226;175m"
+local DIM_SGR = ESC .. "[0;38;2;88;91;112m"
 local RESET_ATTRIBUTES = ESC .. "[0m"
 
 local function move_to(row, column)
@@ -203,19 +204,54 @@ local function label_cells(words, label_by_idx, text_characters, zone, pane_widt
 	return cells
 end
 
-local function paint_sequence(cells)
+--- Screen runs covering the input zone's characters, one per row, for dimming
+--- and for the plain-text fallback restore.
+--- @return table[]  { row, column, text }, rows relative to the screen
+local function zone_segments(text_characters, zone, pane_width, screen_top)
+	local segments = {}
+	local current
+	for offset = 0, #text_characters - 1 do
+		local stable_row, column = screen_cell(zone, offset, pane_width)
+		local row = stable_row - (screen_top or 0)
+		if current and current.row == row and current.column + current.length == column then
+			current.length = current.length + 1
+			current.text = current.text .. text_characters[offset + 1]
+		else
+			current = { row = row, column = column, length = 1, text = text_characters[offset + 1] }
+			segments[#segments + 1] = current
+		end
+	end
+	return segments
+end
+
+local function paint_sequence(cells, segments)
 	local parts = { SAVE_CURSOR }
+	for _, segment in ipairs(segments or {}) do
+		parts[#parts + 1] = move_to(segment.row, segment.column) .. DIM_SGR .. segment.text .. RESET_ATTRIBUTES
+	end
 	for _, cell in ipairs(cells) do
-		parts[#parts + 1] = move_to(cell.row, cell.column) .. REVERSE_VIDEO .. cell.label_character .. RESET_ATTRIBUTES
+		parts[#parts + 1] = move_to(cell.row, cell.column) .. LABEL_SGR .. cell.label_character .. RESET_ATTRIBUTES
 	end
 	parts[#parts + 1] = RESTORE_CURSOR
 	return table.concat(parts)
 end
 
-local function restore_sequence(cells)
+--- Undo paint_sequence. With the original escaped rows the zone's rows are
+--- rewritten with their colours; without them the plain text is written back.
+local function restore_sequence(segments, escaped_rows, hints)
+	if escaped_rows then
+		local row_cells, seen = {}, {}
+		for _, segment in ipairs(segments) do
+			if not seen[segment.row] then
+				seen[segment.row] = true
+				row_cells[#row_cells + 1] = { row = segment.row }
+			end
+		end
+		return hints.restore_sequence(row_cells, escaped_rows)
+	end
 	local parts = { SAVE_CURSOR }
-	for _, cell in ipairs(cells) do
-		parts[#parts + 1] = move_to(cell.row, cell.column) .. cell.original
+	for _, segment in ipairs(segments) do
+		parts[#parts + 1] = move_to(segment.row, segment.column) .. RESET_ATTRIBUTES .. segment.text
 	end
 	parts[#parts + 1] = RESTORE_CURSOR
 	return table.concat(parts)
@@ -226,11 +262,11 @@ end
 -- ── Press-the-label selector ──────────────────────────────────────────────────
 --
 -- WezTerm key tables are fixed at config-load time, but the actual jump
--- targets (today's input line's words) are only known once `J` is pressed.
+-- targets (today's input line's words) are only known once `/` is pressed.
 -- So instead of building a key table per invocation (not possible), this
 -- builds ONE static key table up front — one binding per character in
 -- `jump_keys`, always present — whose callbacks all read a small shared
--- mutable `state` table that `open_word_jump` refills on every `J` press.
+-- mutable `state` table that `open_word_jump` refills on every `/` press.
 --
 -- Labels are drawn over the first characters of each word with
 -- pane:inject_output, which feeds the terminal model directly (nothing reaches
@@ -246,6 +282,7 @@ return function(ctx)
 	local keys         = ctx.jump_keys or "fjdkslaghrueiwotnvbc"
 	local jump_pattern = ctx.jump_pattern
 	local enter_normal = ctx.enter_normal
+	local hints        = ctx.load and ctx.load("hints.lua")
 
 	-- Per-invocation state, closed over by the static key table's callbacks.
 	-- targets: { [label] = column }. prefix narrows as keys are typed.
@@ -259,16 +296,21 @@ return function(ctx)
 
 	local function paint_labels(pane, cells)
 		state.painted = cells
-		pcall(function() pane:inject_output(paint_sequence(cells)) end)
+		pcall(function() pane:inject_output(paint_sequence(cells, state.layout and state.layout.segments)) end)
 	end
 
 	local function clear_labels(pane)
 		if not state.painted then
 			return
 		end
-		local cells = state.painted
 		state.painted = nil
-		pcall(function() pane:inject_output(restore_sequence(cells)) end)
+		local layout = state.layout
+		if not layout then
+			return
+		end
+		pcall(function()
+			pane:inject_output(restore_sequence(layout.segments, layout.escaped_rows, hints))
+		end)
 	end
 
 	local function repaint_labels(pane)
@@ -490,10 +532,20 @@ return function(ctx)
 			pane
 		)
 		window:set_left_status(ctx.render_jump_status(pane))
+		local escaped_rows
+		if hints then
+			local escapes_ok, escapes = pcall(function() return pane:get_lines_as_escapes() end)
+			if escapes_ok and type(escapes) == "string" then
+				escaped_rows = hints.split_viewport_rows(escapes)
+			end
+		end
+		local characters = to_list(text)
 		state.layout = {
+			segments = zone_segments(characters, zone, pane_width, dimensions.physical_top),
+			escaped_rows = escaped_rows,
 			words = words,
 			label_by_idx = label_by_idx,
-			characters = to_list(text),
+			characters = characters,
 			zone = zone,
 			pane_width = pane_width,
 			screen_top = dimensions.physical_top or 0,

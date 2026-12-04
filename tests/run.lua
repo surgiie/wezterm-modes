@@ -646,6 +646,7 @@ local function load_jump()
 		JUMP = "jump_mode",
 		enter_normal = "enter_normal",
 		render_jump_status = function() return " JUMP " end,
+		load = function(path) return dofile("plugin/" .. path) end,
 	}
 	return dofile("plugin/jump.lua")(ctx), ctx
 end
@@ -706,14 +707,14 @@ test("jump: screen_cell wraps onto later rows", function()
 	assert_equal(column, 5)
 end)
 
-test("jump: opening paints a reverse-video label over each word", function()
+test("jump: opening dims the input line and paints a yellow label over each word", function()
 	local jump = load_jump()
 	local pane = jump_pane(1)
 	jump.open_word_jump(fake_window("normal_mode"), pane)
 	assert_equal(#pane.injected, 1)
 	assert_equal(
 		pane.injected[1],
-		"\0277\27[1;1H\27[7mf\27[0m\27[1;9H\27[7mj\27[0m\0278"
+		"\0277\27[1;1H\27[0;38;2;88;91;112mkubectl exec\27[0m\27[1;1H\27[1;38;2;30;30;46;48;2;249;226;175mf\27[0m\27[1;9H\27[1;38;2;30;30;46;48;2;249;226;175mj\27[0m\0278"
 	)
 end)
 
@@ -729,7 +730,20 @@ test("jump: label_cells keeps the characters a label covers", function()
 	assert_equal(cells[2].column, 1)
 	assert_equal(cells[3].original, "c")
 	assert_equal(cells[3].row, 2)
-	assert_equal(jump.restore_sequence(cells), "\0277\27[3;1Ha\27[3;2Hb\27[3;4Hc\0278")
+end)
+
+test("jump: restore_sequence writes the plain text back without escaped rows", function()
+	local jump = load_jump()
+	local segments = { { row = 2, column = 0, text = "ab cd" } }
+	assert_equal(jump.restore_sequence(segments), "\0277\27[3;1H\27[0mab cd\0278")
+end)
+
+test("jump: restore_sequence rewrites the zone rows from their escaped originals", function()
+	local jump = load_jump()
+	local hints = dofile("plugin/hints.lua")
+	local sequence = jump.restore_sequence({ { row = 1, column = 0, text = "ab" } }, { "p", "\27[32mab\27[0m" }, hints)
+	assert(sequence:find("\27[32mab", 1, true), "colours written back")
+	assert(not sequence:find("p", 1, true), "untouched row left alone")
 end)
 
 test("jump: label_cells makes rows relative to the screen top when there is scrollback", function()
@@ -738,7 +752,7 @@ test("jump: label_cells makes rows relative to the screen top when there is scro
 	local zone = { start_x = 0, start_y = 1002, end_y = 1002 }
 	local cells = jump.label_cells(words, { "f" }, { "a", "b" }, zone, 80, "", 1000)
 	assert_equal(cells[1].row, 2)
-	assert_equal(jump.paint_sequence(cells), "\0277\27[3;1H\27[7mf\27[0m\0278")
+	assert_equal(jump.paint_sequence(cells), "\0277\27[3;1H\27[1;38;2;30;30;46;48;2;249;226;175mf\27[0m\0278")
 end)
 
 test("jump: label_cells draws only labels matching the typed prefix, minus the prefix", function()
@@ -772,8 +786,8 @@ test("jump: typing a prefix restores the old labels and draws the narrowed set",
 
 	key_callback(jump, long_label:sub(1, 1))(window, pane)
 	assert_equal(#pane.injected, 3)
-	assert_equal(pane.injected[2]:find("\27[7m", 1, true), nil)
-	local _, drawn = pane.injected[3]:gsub("\27%[7m", "")
+	assert_equal(pane.injected[2]:find("48;2;249;226;175m", 1, true), nil)
+	local _, drawn = pane.injected[3]:gsub("48;2;249;226;175m", "")
 	local expected = 0
 	for label in pairs(ctx.jump_state.targets) do
 		if label:sub(1, 1) == long_label:sub(1, 1) and #label > 1 then expected = expected + 1 end
@@ -790,7 +804,7 @@ test("jump: cancelling restores the covered characters", function()
 	local window = fake_window("normal_mode")
 	jump.open_word_jump(window, pane)
 	key_callback(jump, "Escape")(window, pane)
-	assert_equal(pane.injected[2], "\0277\27[1;1Hk\27[1;9He\0278")
+	assert_equal(pane.injected[2], "\0277\27[1;1H\27[0mkubectl exec\0278")
 end)
 
 test("jump: a pane without inject_output still opens", function()

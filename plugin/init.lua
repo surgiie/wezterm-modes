@@ -237,9 +237,9 @@ end
 ---                                  false disables }
 ---   - keymaps          table[]  Keymap-mode bindings (omit to disable keymap mode)
 ---                                Each entry: { key, description, command, execute?, confirm? }
----   - jump_keys        string  Label alphabet for `J` (word-jump), most-reachable
+---   - jump_keys        string  Label alphabet for `/` (word-jump), most-reachable
 ---                              keys first (default: "fjdkslaghrueiwotnvbc")
----   - jump_pattern     string  Lua pattern selecting `J`'s targets (default:
+---   - jump_pattern     string  Lua pattern selecting `/`'s targets (default:
 ---                              "%S+" — every whitespace-separated token, so
 ---                              "pod-edge-0" or "-it" are each one target)
 ---   - hint_keys        string  Label alphabet for `v` (viewport hints); "v" is

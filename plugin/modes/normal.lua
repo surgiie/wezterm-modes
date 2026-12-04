@@ -95,10 +95,10 @@ return function(ctx)
 		{ key = "b", action = wezterm.action.SendKey({ key = "b", mods = "ALT" }) },
 		{ key = "e", action = wezterm.action.SendKey({ key = "f", mods = "ALT" }) },
 
-		-- J: label-jump to a token on the current input line. See jump.lua
+		-- /: label-jump to a token on the current input line. See jump.lua
 		-- for why this is a press-the-label picker rather than
 		-- nvim-labels-style floating labels.
-		{ key = "J", action = wezterm.action_callback(function(window, pane)
+		{ key = "/", action = wezterm.action_callback(function(window, pane)
 			if not should_run(pane) then return end
 			jump.open_word_jump(window, pane)
 		end) },
