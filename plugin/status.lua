@@ -224,6 +224,19 @@ return function(ctx)
 			return
 		end
 
+		if ctx.hint_state and ctx.hint_state.tokens and ctx.hint then
+			local expected_table = ctx.hint_state.select_mode and "copy_mode" or ctx.HINT
+			if kt == expected_table then
+				ctx.hint_state.missed_ticks = 0
+			else
+				ctx.hint_state.missed_ticks = (ctx.hint_state.missed_ticks or 0) + 1
+				local seconds_open = os.time() - (ctx.hint_state.opened_at or os.time())
+				if ctx.hint_state.missed_ticks >= 2 and seconds_open >= 2 then
+					ctx.hint.abandon()
+				end
+			end
+		end
+
 		if active and ctx.hint_state and ctx.hint_state.tokens then
 			publish_mode(window, pane, "VISUAL", true)
 			show_badge(window, pane, render(pane, COLORS.visual, " VISUAL "))

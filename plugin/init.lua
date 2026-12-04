@@ -167,6 +167,39 @@ local function pane_is_shell(pane)
 	return false
 end
 
+--- Replace copy mode's `v` so starting a selection also paints hints.
+--- Builds on the config's own copy_mode table, else WezTerm's defaults.
+local MOVEMENT_KEYS = {
+	h = true, j = true, k = true, l = true,
+	LeftArrow = true, DownArrow = true, UpArrow = true, RightArrow = true,
+}
+
+local function install_copy_mode_select(config, binding, wrap_movement)
+	local copy_mode_table = config.key_tables.copy_mode
+	if not copy_mode_table then
+		local loaded, default_tables = pcall(function() return wezterm.gui.default_key_tables() end)
+		if not loaded or not default_tables then
+			wezterm.log_warn("wezterm-modes: copy-mode `v` hints disabled, default_key_tables unavailable: " .. tostring(default_tables))
+			return
+		end
+		copy_mode_table = default_tables.copy_mode
+	end
+	local patched = {}
+	for _, existing in ipairs(copy_mode_table) do
+		local key_name = tostring(existing.key):gsub("^mapped:", "")
+		local is_plain = existing.mods == nil or existing.mods == "NONE"
+		local is_plain_v = key_name == "v" and is_plain
+		if not is_plain_v then
+			if is_plain and MOVEMENT_KEYS[key_name] then
+				existing = wrap_movement(existing, key_name)
+			end
+			patched[#patched + 1] = existing
+		end
+	end
+	patched[#patched + 1] = binding
+	config.key_tables.copy_mode = patched
+end
+
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 --- Wire all vim-mode key tables and events into a WezTerm config.
@@ -297,11 +330,13 @@ function M.apply_to_config(config, opts)
 	config.key_tables[COUNT]   = load("modes/count.lua")(ctx)
 	config.key_tables[JUMP]    = ctx.jump.key_table
 	config.key_tables[HINT]    = ctx.hint.key_table
+	install_copy_mode_select(config, ctx.hint.copy_mode_select_binding, ctx.hint.wrap_copy_mode_movement)
 	if #keymaps > 0 then
 		config.key_tables[KEYMAP] = load("modes/keymap.lua")(ctx)
 	end
 	config.key_tables[YANK]    = load("modes/yank.lua")(ctx)
 	config.key_tables[NORMAL]  = load("modes/normal.lua")(ctx)
+	ctx.hint.install_select_key_tables(config.key_tables)
 
 	-- Escape: enter normal if shell, pass through otherwise
 	table.insert(config.keys, {
@@ -337,6 +372,7 @@ function M.apply_to_config(config, opts)
 	wezterm.on("pane-focus-changed", function(window, pane)
 		count_state.n = nil
 		last_change.run = nil
+		ctx.hint.abandon()
 		if should_run(pane) then
 			window:perform_action(enter_insert, pane)
 		else

@@ -56,7 +56,8 @@ end
 function M.strip_escapes(escaped_rows)
 	local plain_rows = {}
 	for index, row in ipairs(escaped_rows) do
-		local without_csi = row:gsub("\27%[[%d;:?]*%a", "")
+		local without_osc = row:gsub("\27%].-\27\\", ""):gsub("\27%].-\7", "")
+		local without_csi = without_osc:gsub("\27%[[%d;:?]*%a", "")
 		plain_rows[index] = (without_csi:gsub("\27%(%a", ""))
 	end
 	return plain_rows
@@ -105,14 +106,22 @@ end
 function M.label_cells(tokens, label_by_token, prefix, columns)
 	prefix = prefix or ""
 	local cells = {}
+	local drawn_labels = 0
 	for index, token in ipairs(tokens) do
 		local label = label_by_token[index]
 		if label and label:sub(1, #prefix) == prefix then
 			local offset = 0
+			local style = drawn_labels % 2
+			drawn_labels = drawn_labels + 1
 			for label_character in label:sub(#prefix + 1):gmatch(UTF8) do
 				local column = token.col + offset
 				if column < columns then
-					cells[#cells + 1] = { row = token.row, column = column, label_character = label_character }
+					cells[#cells + 1] = {
+						row = token.row,
+						column = column,
+						label_character = label_character,
+						style = style,
+					}
 				end
 				offset = offset + 1
 			end
@@ -140,19 +149,38 @@ function M.copy_mode_steps(cursor_row, token)
 	return steps
 end
 
+--- CopyMode action names that put the copy-mode cursor on a token wherever it
+--- is now: viewport top, down to the row, line start, then right. Assumes the
+--- viewport is not scrolled back.
+--- @param token table  { row, col }
+--- @return string[]
+function M.copy_mode_absolute_steps(token)
+	local steps = { "MoveToViewportTop" }
+	for _ = 1, token.row do
+		steps[#steps + 1] = "MoveDown"
+	end
+	steps[#steps + 1] = "MoveToStartOfLine"
+	for _ = 1, token.col do
+		steps[#steps + 1] = "MoveRight"
+	end
+	return steps
+end
+
 local ESC = "\27"
 
 local function move_to(row, column)
 	return string.format("%s[%d;%dH", ESC, row + 1, column + 1)
 end
 
---- Reverse-video label characters, cursor position preserved.
+--- Reverse-video label characters, cursor position preserved. Alternate
+--- labels (style 1) are bright text on a dark grey so neighbouring labels read as separate.
 --- @param cells table[]  From label_cells
 --- @return string
 function M.paint_sequence(cells)
 	local parts = { ESC .. "7" }
 	for _, cell in ipairs(cells) do
-		parts[#parts + 1] = move_to(cell.row, cell.column) .. ESC .. "[7m" .. cell.label_character .. ESC .. "[0m"
+		local sgr = cell.style == 1 and "[1;38;5;255;48;5;238m" or "[7m"
+		parts[#parts + 1] = move_to(cell.row, cell.column) .. ESC .. sgr .. cell.label_character .. ESC .. "[0m"
 	end
 	parts[#parts + 1] = ESC .. "8"
 	return table.concat(parts)
