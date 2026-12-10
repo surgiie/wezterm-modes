@@ -289,7 +289,7 @@ return function(ctx)
 		end
 		local escaped_rows = hints.split_viewport_rows(pane:get_lines_as_escapes())
 		local plain_rows = hints.strip_escapes(escaped_rows)
-		local tokens = hints.collect_viewport_tokens(plain_rows, pattern or hints.WORD_PATTERN, pattern and 1 or hints.WORD_MIN_LENGTH)
+		local tokens = hints.collect_viewport_tokens(plain_rows, pattern or hints.WORD_PATTERN)
 		local dimensions = pane:get_dimensions()
 		local cursor = pane:get_cursor_position()
 		local cursor_row = cursor.y - (dimensions.physical_top or 0)

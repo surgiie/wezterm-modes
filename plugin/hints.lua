@@ -10,7 +10,6 @@ local M = {}
 --- Words, paths, URLs and identifiers, but not bare punctuation. Used by hint
 --- mode when no hint_pattern is configured.
 M.WORD_PATTERN = "[%w_\128-\255][%w_\128-\255%-%./:~@]*"
-M.WORD_MIN_LENGTH = 3
 
 --- Every token in the viewport's rows, top to bottom, left to right.
 --- Columns and lengths count characters, not bytes; double-width characters
