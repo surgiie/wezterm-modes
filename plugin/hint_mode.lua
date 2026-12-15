@@ -433,8 +433,37 @@ return function(ctx)
 		return wrapped
 	end
 
+	wezterm.on("wezterm-modes-copy-mode-dismiss", function(window, pane)
+		if state.tokens and state.select_mode then
+			clear(pane)
+			reset()
+			state.last_target = nil
+			wezterm.time.call_after(COPY_MODE_DELAY_SECONDS, function()
+				window:perform_action(wezterm.action.CopyMode("MoveToSelectionOtherEnd"), pane)
+				window:perform_action(wezterm.action.CopyMode("MoveToSelectionOtherEnd"), pane)
+			end)
+		end
+	end)
+
+	--- Wrap any other copy-mode binding (`$`, `0`, `G`, `w`, ctrl motions...):
+	--- hints are dropped, then the native action runs.
+	--- @param binding table  copy_mode key binding
+	--- @return table
+	local function wrap_copy_mode_dismiss(binding)
+		local wrapped = {}
+		for field, value in pairs(binding) do
+			wrapped[field] = value
+		end
+		wrapped.action = wezterm.action.Multiple({
+			wezterm.action.EmitEvent("wezterm-modes-copy-mode-dismiss"),
+			binding.action,
+		})
+		return wrapped
+	end
+
 	return {
 		key_table = key_table,
+		wrap_copy_mode_dismiss = wrap_copy_mode_dismiss,
 		open = open,
 		copy_mode_select_binding = copy_mode_select_binding,
 		abandon = abandon,

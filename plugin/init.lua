@@ -174,7 +174,7 @@ local MOVEMENT_KEYS = {
 	LeftArrow = true, DownArrow = true, UpArrow = true, RightArrow = true,
 }
 
-local function install_copy_mode_select(config, binding, wrap_movement)
+local function install_copy_mode_select(config, binding, wrap_movement, wrap_dismiss)
 	local copy_mode_table = config.key_tables.copy_mode
 	if not copy_mode_table then
 		local loaded, default_tables = pcall(function() return wezterm.gui.default_key_tables() end)
@@ -192,6 +192,8 @@ local function install_copy_mode_select(config, binding, wrap_movement)
 		if not is_plain_v then
 			if is_plain and MOVEMENT_KEYS[key_name] then
 				existing = wrap_movement(existing, key_name)
+			else
+				existing = wrap_dismiss(existing)
 			end
 			patched[#patched + 1] = existing
 		end
@@ -341,7 +343,7 @@ function M.apply_to_config(config, opts)
 	config.key_tables[COUNT]   = load("modes/count.lua")(ctx)
 	config.key_tables[JUMP]    = ctx.jump.key_table
 	config.key_tables[HINT]    = ctx.hint.key_table
-	install_copy_mode_select(config, ctx.hint.copy_mode_select_binding, ctx.hint.wrap_copy_mode_movement)
+	install_copy_mode_select(config, ctx.hint.copy_mode_select_binding, ctx.hint.wrap_copy_mode_movement, ctx.hint.wrap_copy_mode_dismiss)
 	if #keymaps > 0 then
 		config.key_tables[KEYMAP] = load("modes/keymap.lua")(ctx)
 	end
